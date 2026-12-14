@@ -9,6 +9,13 @@
       "problemMatcher": ["$tsc"]
     },
     {
+      "label": "build: All Workspaces",
+      "type": "shell",
+      "command": "npm run build",
+      "group": "build",
+      "problemMatcher": ["$tsc"]
+    },
+    {
       "label": "dev: OAuth IdP (:4000)",
       "type": "shell",
       "command": "npm run dev:idp",

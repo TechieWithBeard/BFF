@@ -1,0 +1,122 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug: OAuth Mock IdP (:4000)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/apps/oauth-mock-idp/src/server.ts",
+      "cwd": "${workspaceFolder}/apps/oauth-mock-idp",
+      "runtimeArgs": ["--experimental-strip-types"],
+      "env": {
+        "NODE_ENV": "development"
+      },
+      "preLaunchTask": "build: Core (@enterprise/core)",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Debug: Downstream API & Widgets (:4001/:4004/:4005)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/apps/downstream-api/src/server.ts",
+      "cwd": "${workspaceFolder}/apps/downstream-api",
+      "runtimeArgs": ["--experimental-strip-types"],
+      "env": {
+        "NODE_ENV": "development"
+      },
+      "preLaunchTask": "build: Core (@enterprise/core)",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Debug: BFF Server (:4002)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/apps/bff-server/src/server.ts",
+      "cwd": "${workspaceFolder}/apps/bff-server",
+      "runtimeArgs": ["--experimental-strip-types"],
+      "env": {
+        "NODE_ENV": "development"
+      },
+      "preLaunchTask": "build: Core (@enterprise/core)",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Debug: API Gateway (:4003)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/apps/gateway-server/src/server.ts",
+      "cwd": "${workspaceFolder}/apps/gateway-server",
+      "runtimeArgs": ["--experimental-strip-types"],
+      "env": {
+        "NODE_ENV": "development"
+      },
+      "preLaunchTask": "build: Core (@enterprise/core)",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Debug: CSP Proof Script (verify:proof)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/verify-csp-proof.ts",
+      "cwd": "${workspaceFolder}",
+      "runtimeArgs": ["--experimental-strip-types"],
+      "preLaunchTask": "build: All Workspaces",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Debug: All Vitest Tests",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/node_modules/vitest/vitest.mjs",
+      "args": ["run"],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "build: Core (@enterprise/core)",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Debug: React 19 Client (Chrome :5173)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/apps/react-client",
+      "preLaunchTask": "dev: React 19 Client (:5173)"
+    },
+    {
+      "name": "Debug: Angular 22 Client (Chrome :4200)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:4200",
+      "webRoot": "${workspaceFolder}/apps/angular-client",
+      "preLaunchTask": "dev: Angular 22 Client (:4200)"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Debug: Full Backend Stack (IdP + API + BFF + Gateway)",
+      "configurations": [
+        "Debug: OAuth Mock IdP (:4000)",
+        "Debug: Downstream API & Widgets (:4001/:4004/:4005)",
+        "Debug: BFF Server (:4002)",
+        "Debug: API Gateway (:4003)"
+      ],
+      "stopAll": true
+    },
+    {
+      "name": "Debug: Full Stack + React (Backend + Chrome :5173)",
+      "configurations": [
+        "Debug: OAuth Mock IdP (:4000)",
+        "Debug: Downstream API & Widgets (:4001/:4004/:4005)",
+        "Debug: BFF Server (:4002)",
+        "Debug: API Gateway (:4003)",
+        "Debug: React 19 Client (Chrome :5173)"
+      ],
+      "stopAll": true
+    }
+  ]
+}

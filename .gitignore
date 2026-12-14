@@ -30,4 +30,5 @@ coverage/
 .DS_Store
 .vscode/*
 !.vscode/tasks.json
+!.vscode/launch.json
 .idea/
