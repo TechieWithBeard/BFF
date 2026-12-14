@@ -17,6 +17,9 @@ out/
 *.pem
 *.key
 
+# Private local notes (do not push)
+docs/LINKEDIN_POST.md
+
 # Logs & test artifacts
 logs/
 *.log

@@ -12,7 +12,7 @@ Production-oriented reference architecture comparing **Static CSP**, **API Gatew
 - [`apps/react-client`](file:///Users/techiewithbeard/Downloads/vishnu-portfolio/BFF/apps/react-client) — React 19 + Vite 8 BFF consumer UI.
 - [`apps/angular-client`](file:///Users/techiewithbeard/Downloads/vishnu-portfolio/BFF/apps/angular-client) — Angular 22 standalone + signals BFF consumer UI.
 - [`k8s`](file:///Users/techiewithbeard/Downloads/vishnu-portfolio/BFF/k8s) — Hardened Kubernetes manifests (`Namespace`, `ConfigMap`, `Secret` template, `Deployment`, `Service`, `NetworkPolicy`, `Ingress`, `HPA`).
-- [`docs`](file:///Users/techiewithbeard/Downloads/vishnu-portfolio/BFF/docs) — [ARCHITECTURE.md](file:///Users/techiewithbeard/Downloads/vishnu-portfolio/BFF/docs/ARCHITECTURE.md), [ADR-001](file:///Users/techiewithbeard/Downloads/vishnu-portfolio/BFF/docs/ADR-001-gateway-vs-bff-csp.md), and [LINKEDIN_POST.md](file:///Users/techiewithbeard/Downloads/vishnu-portfolio/BFF/docs/LINKEDIN_POST.md).
+- [`docs`](file:///Users/techiewithbeard/Downloads/vishnu-portfolio/BFF/docs) — [ARCHITECTURE.md](file:///Users/techiewithbeard/Downloads/vishnu-portfolio/BFF/docs/ARCHITECTURE.md) and [ADR-001](file:///Users/techiewithbeard/Downloads/vishnu-portfolio/BFF/docs/ADR-001-gateway-vs-bff-csp.md).
 
 ## Quick Start
 
