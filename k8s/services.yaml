@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: bff-server
+  namespace: enterprise-bff
+spec:
+  type: ClusterIP
+  selector:
+    app: bff-server
+  ports:
+    - name: http
+      port: 4002
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-server
+  namespace: enterprise-bff
+spec:
+  type: ClusterIP
+  selector:
+    app: gateway-server
+  ports:
+    - name: http
+      port: 4003
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: downstream-api
+  namespace: enterprise-bff
+spec:
+  type: ClusterIP
+  selector:
+    app: downstream-api
+  ports:
+    - name: http
+      port: 4001
+      targetPort: http

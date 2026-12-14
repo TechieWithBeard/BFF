@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bff-platform-config
+  namespace: enterprise-bff
+data:
+  NODE_ENV: "production"
+  COOKIE_SECURE: "true"
+  CSP_ENFORCEMENT_MODE: "enforce"
+  IDP_PORT: "4000"
+  DOWNSTREAM_API_PORT: "4001"
+  BFF_PORT: "4002"
+  GATEWAY_PORT: "4003"
+  IDP_ISSUER_URL: "https://idp.enterprise.example"
+  DOWNSTREAM_API_URL: "http://downstream-api.enterprise-bff.svc.cluster.local:4001"
+  BFF_PUBLIC_URL: "https://app.enterprise.example"
+  GATEWAY_PUBLIC_URL: "https://gw.enterprise.example"
+  OAUTH_CLIENT_ID: "enterprise-bff-client"
+  ALLOWED_FRONTEND_ORIGINS: "https://app.enterprise.example,https://angular.enterprise.example"

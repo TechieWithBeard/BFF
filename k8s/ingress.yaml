@@ -1,0 +1,38 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: enterprise-bff-ingress
+  namespace: enterprise-bff
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
+    # Note: CSP is NOT statically hardcoded at Ingress because BFF & Gateway
+    # compute tenant-isolated frame-src & frame-ancestors dynamically per authenticated client.
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - app.enterprise.example
+        - gw.enterprise.example
+      secretName: enterprise-tls-cert
+  rules:
+    - host: app.enterprise.example
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: bff-server
+                port:
+                  number: 4002
+    - host: gw.enterprise.example
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: gateway-server
+                port:
+                  number: 4003

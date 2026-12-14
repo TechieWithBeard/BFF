@@ -1,0 +1,33 @@
+# Zero-Trust Pod Isolation:
+# Downstream API accepts traffic ONLY from bff-server and gateway-server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: downstream-api-zero-trust
+  namespace: enterprise-bff
+spec:
+  podSelector:
+    matchLabels:
+      app: downstream-api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: bff-server
+        - podSelector:
+            matchLabels:
+              app: gateway-server
+      ports:
+        - protocol: TCP
+          port: 4001
+  egress:
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 443
