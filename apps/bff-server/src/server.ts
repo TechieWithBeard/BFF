@@ -31,8 +31,8 @@ import {
   type IUpstreamApiClient,
   type ValidatedEnvConfig,
 } from '@enterprise/core';
-import { OidcOAuthProvider } from './adapters/oidc-provider.js';
-import { HttpUpstreamApiClient } from './adapters/upstream-client.js';
+import { OidcOAuthProvider } from './adapters/oidc-provider.ts';
+import { HttpUpstreamApiClient } from './adapters/upstream-client.ts';
 
 export interface BffDependencies {
   readonly env: ValidatedEnvConfig;
