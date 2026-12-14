@@ -5,6 +5,7 @@ import {
   EncryptedInMemorySessionStore,
   EnterpriseCspPolicyEngine,
   envConfigSchema,
+  fetchMetadataIsolation,
   generatePkcePair,
   InMemoryTenantPolicyRepository,
   RedactingAuditLogger,
@@ -217,5 +218,45 @@ describe('@enterprise/core security primitives & tenant CSP isolation', () => {
     expect((await redisStore.getSession(s.sessionId))?.tokens.accessToken).toBe(
       'raw-redis-access-token'
     );
+  });
+
+  it('allows same-site and cross-site top-level GET navigations while blocking untrusted non-navigate requests', () => {
+    const mw = fetchMetadataIsolation({ allowedCorsOrigins: ['http://localhost:5173'] });
+
+    const run = (headers: Record<string, string>, method = 'GET') => {
+      let allowed = false;
+      let statusCode = 200;
+      const req = {
+        method,
+        path: '/auth/login',
+        get: (h: string) => headers[h.toLowerCase()],
+      } as unknown as Parameters<typeof mw>[0];
+      const res = {
+        setHeader: () => undefined,
+        status: (code: number) => {
+          statusCode = code;
+          return { json: () => undefined };
+        },
+      } as unknown as Parameters<typeof mw>[1];
+      mw(req, res, () => {
+        allowed = true;
+      });
+      return { allowed, statusCode };
+    };
+
+    // Browser clicking OAuth login link from :5173 -> :4002 sends Sec-Fetch-Site: same-site, mode: navigate
+    expect(
+      run({ 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })
+    ).toEqual({ allowed: true, statusCode: 200 });
+
+    // Cross-site OAuth IdP redirect back to /auth/callback
+    expect(
+      run({ 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })
+    ).toEqual({ allowed: true, statusCode: 200 });
+
+    // Untrusted cross-site/same-site fetch without allowed Origin must still be blocked
+    expect(
+      run({ 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'cors', origin: 'http://localhost:9999' }, 'POST')
+    ).toEqual({ allowed: false, statusCode: 403 });
   });
 });

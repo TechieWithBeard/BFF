@@ -90,9 +90,9 @@ export function fetchMetadataIsolation(options?: {
       return;
     }
 
-    // Allow top-level GET navigations (OAuth callbacks, document clicks) except object/embed
+    // Allow top-level GET navigations (OAuth login links, IdP callbacks, document clicks) except object/embed
     if (
-      site === 'cross-site' &&
+      (site === 'cross-site' || site === 'same-site') &&
       mode === 'navigate' &&
       req.method === 'GET' &&
       dest !== 'object' &&
