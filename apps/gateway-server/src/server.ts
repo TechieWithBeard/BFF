@@ -141,7 +141,7 @@ export function createGatewayApp(customEnv?: ValidatedEnvConfig) {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(helmet({ contentSecurityPolicy: false, xFrameOptions: false }));
-  app.use(createRateLimiter({ windowMs: 60_000, maxRequests: 180 }));
+  app.use(createRateLimiter({ windowMs: 60_000, maxRequests: env.RATE_LIMIT_MAX_REQUESTS }));
   app.use(applyBaselineSecurityHeaders({ isProduction: env.NODE_ENV === 'production' }));
   app.use(
     cors({

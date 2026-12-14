@@ -42,7 +42,7 @@ export class RedactingAuditLogger implements ISecurityAuditLogger {
   private readonly silent: boolean;
 
   constructor(options?: { silent?: boolean }) {
-    this.silent = options?.silent ?? false;
+    this.silent = options?.silent ?? process.env['AUDIT_LOG_SILENT'] === 'true';
   }
 
   log(event: Omit<AuditEvent, 'timestamp'>): void {

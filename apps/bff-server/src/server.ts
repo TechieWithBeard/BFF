@@ -96,7 +96,7 @@ export function createBffApp(deps?: BffDependencies) {
       xFrameOptions: false, // Omitted when cross-origin frame-ancestors are permitted; set dynamically otherwise
     })
   );
-  app.use(createRateLimiter({ windowMs: 60_000, maxRequests: 180 }));
+  app.use(createRateLimiter({ windowMs: 60_000, maxRequests: env.RATE_LIMIT_MAX_REQUESTS }));
   app.use(
     applyBaselineSecurityHeaders({
       isProduction: env.NODE_ENV === 'production',

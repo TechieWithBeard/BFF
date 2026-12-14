@@ -44,6 +44,7 @@ export const envConfigSchema = z
           .filter(Boolean)
       ),
     CSP_ENFORCEMENT_MODE: z.enum(['enforce', 'report-only']).default('enforce'),
+    RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().min(10).max(1_000_000).default(180),
   })
   .superRefine((cfg, ctx) => {
     if (cfg.NODE_ENV === 'production') {
