@@ -184,9 +184,10 @@ export async function createIdpApp() {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 
+    const redirectOrigin = new URL(q.redirect_uri).origin;
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+      `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${redirectOrigin}; frame-ancestors 'none'; base-uri 'none'`
     );
     res.type('html').send(`<!doctype html>
 <html lang="en">
