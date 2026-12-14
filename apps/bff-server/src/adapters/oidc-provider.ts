@@ -25,7 +25,7 @@ export class OidcOAuthProvider implements IOAuthProvider {
     this.jwks = createRemoteJWKSet(new URL(`${config.issuerUrl}/.well-known/jwks.json`));
   }
 
-  buildAuthorizationUrl(params: AuthorizationUrlParams & { autoConsent?: boolean }): string {
+  buildAuthorizationUrl(params: AuthorizationUrlParams): string {
     const url = new URL(`${this.config.issuerUrl}/oauth2/authorize`);
     url.searchParams.set('response_type', 'code');
     url.searchParams.set('client_id', this.config.clientId);
@@ -53,6 +53,7 @@ export class OidcOAuthProvider implements IOAuthProvider {
     const response = await fetch(`${this.config.issuerUrl}/oauth2/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(5000),
       body: JSON.stringify({
         grant_type: 'authorization_code',
         code: input.code,
@@ -109,6 +110,7 @@ export class OidcOAuthProvider implements IOAuthProvider {
     const response = await fetch(`${this.config.issuerUrl}/oauth2/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(5000),
       body: JSON.stringify({
         grant_type: 'refresh_token',
         refresh_token: refreshToken,
@@ -158,6 +160,7 @@ export class OidcOAuthProvider implements IOAuthProvider {
     await fetch(`${this.config.issuerUrl}/oauth2/revoke`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(3000),
       body: JSON.stringify({ token }),
     }).catch(() => undefined);
   }

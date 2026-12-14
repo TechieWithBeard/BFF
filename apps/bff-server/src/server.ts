@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import {
   AesGcmTokenCipher,
   applyBaselineSecurityHeaders,
+  createRateLimiter,
   cspReportSchema,
   EncryptedInMemorySessionStore,
   EnterpriseCspPolicyEngine,
@@ -92,8 +93,10 @@ export function createBffApp(deps?: BffDependencies) {
   app.use(
     helmet({
       contentSecurityPolicy: false, // Managed per-request & per-tenant by EnterpriseCspPolicyEngine
+      xFrameOptions: false, // Omitted when cross-origin frame-ancestors are permitted; set dynamically otherwise
     })
   );
+  app.use(createRateLimiter({ windowMs: 60_000, maxRequests: 180 }));
   app.use(
     applyBaselineSecurityHeaders({
       isProduction: env.NODE_ENV === 'production',
@@ -119,7 +122,15 @@ export function createBffApp(deps?: BffDependencies) {
     })
   );
   app.use(cookieParser());
-  app.use(express.json({ type: ['application/json', 'application/csp-report', 'application/reports+json'] }));
+  app.use(
+    express.json({
+      limit: '16kb',
+      type: ['application/json', 'application/csp-report', 'application/reports+json'],
+    })
+  );
+
+  // Deduplicates concurrent refresh-token rotation calls for the same session
+  const inFlightRefreshes = new Map<string, Promise<AuthSession | null>>();
 
   async function resolveSession(req: Request): Promise<AuthSession | null> {
     const rawCookie = req.cookies?.[sessionCookieName];
@@ -131,15 +142,24 @@ export function createBffApp(deps?: BffDependencies) {
     const session = await d.sessionStore.getSession(sessionId);
     if (!session) return null;
 
-    // Proactively refresh access token server-side when within 30s of expiry
+    // Proactively refresh access token server-side when within 30s of expiry (single-flight per session)
     if (session.tokens.expiresAt - Date.now() < 30_000 && session.tokens.refreshToken) {
-      try {
-        const refreshed = await d.oauthProvider.refreshAccessToken(session.tokens.refreshToken);
-        return await d.sessionStore.updateTokens(sessionId, refreshed);
-      } catch {
-        await d.sessionStore.deleteSession(sessionId);
-        return null;
+      let pending = inFlightRefreshes.get(sessionId);
+      if (!pending) {
+        pending = (async () => {
+          try {
+            const refreshed = await d.oauthProvider.refreshAccessToken(session.tokens.refreshToken!);
+            return await d.sessionStore.updateTokens(sessionId, refreshed);
+          } catch {
+            await d.sessionStore.deleteSession(sessionId);
+            return null;
+          } finally {
+            inFlightRefreshes.delete(sessionId);
+          }
+        })();
+        inFlightRefreshes.set(sessionId, pending);
       }
+      return pending;
     }
 
     return session;
@@ -157,6 +177,10 @@ export function createBffApp(deps?: BffDependencies) {
       isDevelopment: env.NODE_ENV !== 'production',
     });
     res.setHeader(csp.headerName, csp.headerValue);
+    // Only send X-Frame-Options when no cross-origin frame-ancestors are permitted
+    if (!policy || policy.allowedFrameAncestors.length === 0) {
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    }
     return { policy, csp };
   }
 
@@ -175,7 +199,7 @@ export function createBffApp(deps?: BffDependencies) {
     }
 
     const { app: frontendApp, tenantHint, returnTo } = parsed.data;
-    const autoConsent = req.query['autoConsent'] === 'true';
+    const autoConsent = env.NODE_ENV !== 'production' && req.query['autoConsent'] === 'true';
     const state = randomBytes(24).toString('base64url');
     const nonce = randomBytes(24).toString('base64url');
     const { codeVerifier, codeChallenge } = generatePkcePair();
@@ -196,10 +220,8 @@ export function createBffApp(deps?: BffDependencies) {
       codeChallenge,
       redirectUri: `${env.BFF_PUBLIC_URL}/auth/callback`,
       ...(tenantHint ? { tenantHint } : {}),
-      ...(autoConsent && d.oauthProvider instanceof OidcOAuthProvider
-        ? { autoConsent: true }
-        : {}),
-    } as Parameters<IOAuthProvider['buildAuthorizationUrl']>[0]);
+      ...(autoConsent ? { autoConsent: true } : {}),
+    });
 
     d.auditLogger.log({
       service: 'bff-server',
@@ -447,6 +469,10 @@ export function createBffApp(deps?: BffDependencies) {
    * for the currently authenticated tenant.
    */
   app.get('/api/bff/csp-comparison', async (req, res) => {
+    if (env.NODE_ENV === 'production') {
+      res.status(404).json({ error: 'COMPARISON_DISABLED_IN_PRODUCTION' });
+      return;
+    }
     const session = await resolveSession(req);
     const { policy, csp: bffCsp } = await attachTenantCsp(req, res, session);
     const mergedOrigins = await d.tenantPolicyRepo.getAllMergedFrameSrcOrigins();
@@ -455,7 +481,7 @@ export function createBffApp(deps?: BffDependencies) {
       nonce: 'static-not-supported',
       enforcementMode: env.CSP_ENFORCEMENT_MODE,
       allTenantsMergedOrigins: mergedOrigins,
-      isDevelopment: env.NODE_ENV !== 'production',
+      isDevelopment: true,
     });
 
     res.json({

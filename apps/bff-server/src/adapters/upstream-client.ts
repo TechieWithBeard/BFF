@@ -18,6 +18,7 @@ export class HttpUpstreamApiClient implements IUpstreamApiClient {
   async request<T = unknown>(options: UpstreamRequestOptions): Promise<UpstreamResponse<T>> {
     const response = await fetch(`${this.baseUrl}${options.path}`, {
       method: options.method,
+      signal: AbortSignal.timeout(5000),
       headers: {
         Authorization: `Bearer ${options.accessToken}`,
         'X-Tenant-Id': options.tenantId,

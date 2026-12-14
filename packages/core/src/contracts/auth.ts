@@ -58,6 +58,7 @@ export interface AuthorizationUrlParams {
   readonly codeChallenge: string;
   readonly redirectUri: string;
   readonly tenantHint?: string;
+  readonly autoConsent?: boolean;
 }
 
 /**

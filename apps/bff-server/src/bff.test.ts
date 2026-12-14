@@ -127,12 +127,101 @@ describe('BFF end-to-end OAuth 2.1 PKCE + Tenant CSP Isolation', () => {
     });
     expect(validEmbed.status).toBe(200);
 
-    // Downstream API call succeeds via server-side Bearer token
+    // Downstream API call succeeds via server-side Bearer token & omits X-Frame-Options when cross-origin frame-ancestors exist
     const dashRes = await fetch(`${bffUrl}/api/bff/dashboard`, {
       headers: { Cookie: cookieA },
     });
     expect(dashRes.status).toBe(200);
+    expect(dashRes.headers.get('x-frame-options')).toBeNull();
+    expect(dashRes.headers.get('x-ratelimit-limit')).toBe('180');
     const dashJson = (await dashRes.json()) as { upstream: { tenantId: string } };
     expect(dashJson.upstream.tenantId).toBe('client-a');
+  });
+
+  it('deduplicates concurrent access-token refreshes (single-flight) without dropping session', async () => {
+    const {
+      AesGcmTokenCipher,
+      EncryptedInMemorySessionStore,
+      EnterpriseCspPolicyEngine,
+      envConfigSchema,
+      InMemoryTenantPolicyRepository,
+      RedactingAuditLogger,
+      signOpaqueCookieValue,
+      StrictOriginValidator,
+    } = await import('@enterprise/core');
+    const { HttpUpstreamApiClient } = await import('./adapters/upstream-client.js');
+
+    let refreshCalls = 0;
+    const env = envConfigSchema.parse({ ...process.env, IDP_ISSUER_URL: idpUrl, DOWNSTREAM_API_URL: apiUrl });
+    const validator = new StrictOriginValidator({ allowHttpLocalhost: true });
+    const store = new EncryptedInMemorySessionStore(new AesGcmTokenCipher(env.SESSION_ENCRYPTION_KEY));
+
+    const fakeSession = await store.createSession({
+      user: {
+        sub: 'u-race',
+        email: 'race@acme.example',
+        name: 'Race Tester',
+        tenantId: 'client-a',
+        roles: ['reader'],
+      },
+      tokens: {
+        accessToken: 'near-expiry-token',
+        refreshToken: 'rt-single-flight',
+        tokenType: 'Bearer',
+        expiresAt: Date.now() + 5_000, // within 30s proactive refresh window
+        scope: 'openid',
+      },
+      frontendApp: 'react',
+      expiresAt: Date.now() + 300_000,
+    });
+
+    const { app: raceApp } = createBffApp({
+      env,
+      oauthProvider: {
+        buildAuthorizationUrl: () => '',
+        exchangeAuthorizationCode: async () => {
+          throw new Error('unused');
+        },
+        refreshAccessToken: async () => {
+          refreshCalls += 1;
+          await new Promise((r) => setTimeout(r, 30));
+          return {
+            accessToken: 'refreshed-token-ok',
+            refreshToken: 'rt-rotated',
+            tokenType: 'Bearer',
+            expiresAt: Date.now() + 900_000,
+            scope: 'openid',
+          };
+        },
+        verifyAccessToken: async () => fakeSession.user,
+        revokeToken: async () => undefined,
+      },
+      sessionStore: store,
+      tenantPolicyRepo: new InMemoryTenantPolicyRepository(validator, { includeLocalDemoWidgets: true }),
+      originValidator: validator,
+      cspEngine: new EnterpriseCspPolicyEngine(validator),
+      upstreamClient: new HttpUpstreamApiClient(apiUrl),
+      auditLogger: new RedactingAuditLogger({ silent: true }),
+    });
+
+    const raceServer = raceApp.listen(0);
+    const racePort = (raceServer.address() as AddressInfo).port;
+    const cookie = `bff_sid=${signOpaqueCookieValue(fakeSession.sessionId, env.COOKIE_SIGNING_SECRET)}`;
+
+    try {
+      const [r1, r2, r3] = await Promise.all([
+        fetch(`http://127.0.0.1:${racePort}/api/bff/session`, { headers: { Cookie: cookie } }),
+        fetch(`http://127.0.0.1:${racePort}/api/bff/session`, { headers: { Cookie: cookie } }),
+        fetch(`http://127.0.0.1:${racePort}/api/bff/session`, { headers: { Cookie: cookie } }),
+      ]);
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
+      expect(r3.status).toBe(200);
+      expect(((await r1.json()) as { authenticated: boolean }).authenticated).toBe(true);
+      expect(refreshCalls).toBe(1);
+    } finally {
+      raceServer.close();
+      store.destroy();
+    }
   });
 });

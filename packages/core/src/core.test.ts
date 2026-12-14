@@ -8,6 +8,7 @@ import {
   generatePkcePair,
   InMemoryTenantPolicyRepository,
   RedactingAuditLogger,
+  RedisSessionStore,
   signOpaqueCookieValue,
   StrictOriginValidator,
   verifySignedCookieValue,
@@ -146,5 +147,75 @@ describe('@enterprise/core security primitives & tenant CSP isolation', () => {
         metadata: { access_token: 'secret', tenantId: 'client-a' },
       })
     ).not.toThrow();
+  });
+
+  it('bounds in-memory session/transaction capacity and supports RedisSessionStore', async () => {
+    const cipher = new AesGcmTokenCipher('c'.repeat(64));
+    const bounded = new EncryptedInMemorySessionStore(cipher, {
+      maxSessions: 2,
+      maxTransactions: 2,
+      sweepIntervalMs: 60_000,
+    });
+
+    for (let i = 0; i < 4; i++) {
+      await bounded.saveTransaction({
+        state: `state-${i}-0000000000000000`,
+        nonce: `nonce-${i}-0000000000000000`,
+        codeVerifier: 'verifier-000000000000000000000000000000',
+        frontendApp: 'react',
+        returnTo: '/',
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 60_000,
+      });
+    }
+    // Oldest two were evicted to enforce maxTransactions=2
+    expect(await bounded.consumeTransaction('state-0-0000000000000000')).toBeNull();
+    expect(await bounded.consumeTransaction('state-3-0000000000000000')).not.toBeNull();
+    bounded.destroy();
+
+    const backing = new Map<string, string>();
+    const redisStore = new RedisSessionStore(
+      {
+        async get(k) {
+          return backing.get(k) ?? null;
+        },
+        async set(k, v) {
+          backing.set(k, v);
+        },
+        async getDel(k) {
+          const val = backing.get(k) ?? null;
+          backing.delete(k);
+          return val;
+        },
+        async del(k) {
+          backing.delete(k);
+        },
+      },
+      cipher
+    );
+
+    const s = await redisStore.createSession({
+      user: {
+        sub: 'u1',
+        email: 'u1@acme.example',
+        name: 'U1',
+        tenantId: 'client-a',
+        roles: ['reader'],
+      },
+      tokens: {
+        accessToken: 'raw-redis-access-token',
+        tokenType: 'Bearer',
+        expiresAt: Date.now() + 60_000,
+        scope: 'openid',
+      },
+      frontendApp: 'angular',
+      expiresAt: Date.now() + 60_000,
+    });
+    // Ensure encrypted at rest in Redis
+    const rawStored = Array.from(backing.values())[0]!;
+    expect(rawStored).not.toContain('raw-redis-access-token');
+    expect((await redisStore.getSession(s.sessionId))?.tokens.accessToken).toBe(
+      'raw-redis-access-token'
+    );
   });
 });

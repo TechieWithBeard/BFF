@@ -51,10 +51,19 @@ export class EnterpriseCspPolicyEngine implements ICspPolicyEngine {
       ),
     ];
 
+    const scriptSrc =
+      context.scriptSrcMode === 'self'
+        ? ["'self'"]
+        : ["'nonce-" + safeNonce + "'", "'strict-dynamic'", "'report-sample'"];
+    const styleSrc =
+      context.scriptSrcMode === 'self'
+        ? ["'self'"]
+        : ["'self'", "'nonce-" + safeNonce + "'"];
+
     const directives: Record<string, readonly string[]> = {
       'default-src': ["'self'"],
-      'script-src': ["'nonce-" + safeNonce + "'", "'strict-dynamic'", "'report-sample'"],
-      'style-src': ["'self'", "'nonce-" + safeNonce + "'"],
+      'script-src': scriptSrc,
+      'style-src': styleSrc,
       'img-src': ["'self'", 'data:'],
       'connect-src': connectSrc,
       'frame-src': frameSrcDirective,

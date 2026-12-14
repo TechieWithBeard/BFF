@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import {
   applyBaselineSecurityHeaders,
+  createRateLimiter,
   EnterpriseCspPolicyEngine,
   envConfigSchema,
   fetchMetadataIsolation,
@@ -117,11 +118,19 @@ export function createGatewayApp(customEnv?: ValidatedEnvConfig) {
     issuerUrl: env.IDP_ISSUER_URL,
   });
 
-  // Short-lived PKCE transaction map for edge auth demo
+  // Bounded, TTL-tracked PKCE transaction map for edge auth demo
   const edgeTransactions = new Map<
     string,
-    { codeVerifier: string; nonce: string; app: 'react' | 'angular'; returnTo: string }
+    { codeVerifier: string; nonce: string; app: 'react' | 'angular'; returnTo: string; expiresAt: number }
   >();
+  const edgeSweep = setInterval(() => {
+    const now = Date.now();
+    for (const [k, tx] of edgeTransactions) {
+      if (now >= tx.expiresAt) edgeTransactions.delete(k);
+    }
+  }, 60_000);
+  edgeSweep.unref();
+  const jwks = createRemoteJWKSet(new URL(`${env.IDP_ISSUER_URL}/.well-known/jwks.json`));
 
   const frontendOriginMap = {
     react: env.ALLOWED_FRONTEND_ORIGINS[0] ?? 'http://localhost:5173',
@@ -131,7 +140,8 @@ export function createGatewayApp(customEnv?: ValidatedEnvConfig) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(helmet({ contentSecurityPolicy: false, xFrameOptions: false }));
+  app.use(createRateLimiter({ windowMs: 60_000, maxRequests: 180 }));
   app.use(applyBaselineSecurityHeaders({ isProduction: env.NODE_ENV === 'production' }));
   app.use(
     cors({
@@ -148,11 +158,11 @@ export function createGatewayApp(customEnv?: ValidatedEnvConfig) {
   );
   app.use(fetchMetadataIsolation({ allowedCorsOrigins: env.ALLOWED_FRONTEND_ORIGINS }));
   app.use(cookieParser());
-  app.use(express.json());
+  app.use(express.json({ limit: '16kb' }));
 
   /**
    * Gateway Edge Middleware: validates auth cookie and injects tenant-specific
-   * CSP frame-src & frame-ancestors headers before downstream routing.
+   * CSP frame-src & frame-ancestors headers via shared EnterpriseCspPolicyEngine.
    */
   async function injectGatewayTenantCsp(req: Request, res: Response) {
     const authCtx = await gatewayValidator.validateRequest(req.headers, req.cookies);
@@ -160,28 +170,20 @@ export function createGatewayApp(customEnv?: ValidatedEnvConfig) {
       ? await tenantPolicyRepo.getByTenantId(authCtx.tenantId)
       : null;
 
-    // Notice architectural limitation of Gateway CSP:
-    // Because the Gateway proxies static SPAs (not rendering HTML templates),
-    // injecting per-request nonces requires HTML body buffering/rewriting.
-    // Hence Gateway typically uses static/hash script-src while dynamically setting frame-src/frame-ancestors.
-    const frameSrc = policy?.allowedFrameSrcOrigins.length
-      ? ["'self'", ...policy.allowedFrameSrcOrigins]
-      : ["'none'"];
-    const frameAncestors = policy?.allowedFrameAncestors.length
-      ? ["'self'", ...policy.allowedFrameAncestors]
-      : ["'self'"];
+    const csp = cspEngine.buildTenantCsp({
+      nonce: 'gateway-edge-no-html-nonce',
+      tenantPolicy: policy,
+      enforcementMode: env.CSP_ENFORCEMENT_MODE,
+      connectSrcOrigins: [env.GATEWAY_PUBLIC_URL, ...env.ALLOWED_FRONTEND_ORIGINS],
+      isDevelopment: isDev,
+      scriptSrcMode: 'self',
+    });
 
-    const headerValue = [
-      "default-src 'self'",
-      "script-src 'self'",
-      `frame-src ${frameSrc.join(' ')}`,
-      `frame-ancestors ${frameAncestors.join(' ')}`,
-      "object-src 'none'",
-      "base-uri 'none'",
-    ].join('; ');
-
-    res.setHeader('Content-Security-Policy', headerValue);
-    return { authCtx, policy, headerValue };
+    res.setHeader(csp.headerName, csp.headerValue);
+    if (!policy || policy.allowedFrameAncestors.length === 0) {
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    }
+    return { authCtx, policy, headerValue: csp.headerValue };
   }
 
   app.get('/healthz', (_req, res) => {
@@ -198,11 +200,16 @@ export function createGatewayApp(customEnv?: ValidatedEnvConfig) {
     const state = randomBytes(24).toString('base64url');
     const nonce = randomBytes(24).toString('base64url');
     const { codeVerifier, codeChallenge } = generatePkcePair();
+    if (edgeTransactions.size >= 10_000) {
+      const oldest = edgeTransactions.keys().next().value;
+      if (oldest) edgeTransactions.delete(oldest);
+    }
     edgeTransactions.set(state, {
       codeVerifier,
       nonce,
       app: parsed.data.app,
       returnTo: parsed.data.returnTo,
+      expiresAt: Date.now() + 300_000,
     });
 
     const url = new URL(`${env.IDP_ISSUER_URL}/oauth2/authorize`);
@@ -217,7 +224,7 @@ export function createGatewayApp(customEnv?: ValidatedEnvConfig) {
     if (parsed.data.tenantHint) {
       url.searchParams.set('login_hint', parsed.data.tenantHint);
     }
-    if (req.query['autoConsent'] === 'true') {
+    if (env.NODE_ENV !== 'production' && req.query['autoConsent'] === 'true') {
       url.searchParams.set('auto_consent', 'true');
     }
 
@@ -232,14 +239,15 @@ export function createGatewayApp(customEnv?: ValidatedEnvConfig) {
     }
     const tx = edgeTransactions.get(parsed.data.state);
     edgeTransactions.delete(parsed.data.state);
-    if (!tx) {
-      res.status(400).json({ error: 'INVALID_STATE' });
+    if (!tx || Date.now() >= tx.expiresAt) {
+      res.status(400).json({ error: 'INVALID_OR_EXPIRED_STATE' });
       return;
     }
 
     const tokenRes = await fetch(`${env.IDP_ISSUER_URL}/oauth2/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(5000),
       body: JSON.stringify({
         grant_type: 'authorization_code',
         code: parsed.data.code,
@@ -255,7 +263,24 @@ export function createGatewayApp(customEnv?: ValidatedEnvConfig) {
       return;
     }
 
-    const tokenJson = (await tokenRes.json()) as { access_token: string };
+    const tokenJson = (await tokenRes.json()) as { access_token: string; id_token?: string };
+    if (!tokenJson.id_token) {
+      res.status(502).json({ error: 'MISSING_ID_TOKEN' });
+      return;
+    }
+    try {
+      const { payload: idPayload } = await jwtVerify(tokenJson.id_token, jwks, {
+        issuer: env.IDP_ISSUER_URL,
+        audience: env.OAUTH_CLIENT_ID,
+      });
+      if (idPayload['nonce'] !== tx.nonce) {
+        res.status(400).json({ error: 'OIDC_NONCE_MISMATCH' });
+        return;
+      }
+    } catch {
+      res.status(502).json({ error: 'ID_TOKEN_VERIFICATION_FAILED' });
+      return;
+    }
 
     // Gateway stores JWT directly in cookie (stateless edge cookie pattern)
     res.cookie(cookieName, tokenJson.access_token, {
@@ -320,6 +345,7 @@ export function createGatewayApp(customEnv?: ValidatedEnvConfig) {
     }
 
     const upstreamRes = await fetch(`${env.DOWNSTREAM_API_URL}/api/v1/tenant-dashboard`, {
+      signal: AbortSignal.timeout(5000),
       headers: {
         Authorization: `Bearer ${jwtCookie}`,
         'X-Tenant-Id': authCtx.tenantId ?? '',
@@ -332,7 +358,6 @@ export function createGatewayApp(customEnv?: ValidatedEnvConfig) {
     });
   });
 
-  void cspEngine;
   return { app, env };
 }
 

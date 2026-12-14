@@ -1,6 +1,22 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, InjectionToken, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+
+export interface BffEndpointConfig {
+  readonly bffBaseUrl: string;
+  readonly gatewayBaseUrl: string;
+}
+
+export const BFF_ENDPOINT_CONFIG = new InjectionToken<BffEndpointConfig>('BFF_ENDPOINT_CONFIG', {
+  providedIn: 'root',
+  factory: () => {
+    const runtime = (globalThis as { __BFF_CONFIG__?: Partial<BffEndpointConfig> }).__BFF_CONFIG__;
+    return {
+      bffBaseUrl: runtime?.bffBaseUrl ?? 'http://localhost:4002',
+      gatewayBaseUrl: runtime?.gatewayBaseUrl ?? 'http://localhost:4003',
+    };
+  },
+});
 
 export interface BffSessionDto {
   readonly authenticated: boolean;
@@ -38,8 +54,9 @@ export interface GatewaySessionDto {
 @Injectable({ providedIn: 'root' })
 export class EnterpriseBffService {
   private readonly http = inject(HttpClient);
-  readonly bffBaseUrl = 'http://localhost:4002';
-  readonly gatewayBaseUrl = 'http://localhost:4003';
+  private readonly config = inject(BFF_ENDPOINT_CONFIG);
+  readonly bffBaseUrl = this.config.bffBaseUrl;
+  readonly gatewayBaseUrl = this.config.gatewayBaseUrl;
 
   getBffLoginUrl(tenantHint: 'client-a' | 'client-b'): string {
     return `${this.bffBaseUrl}/auth/login?app=angular&tenantHint=${tenantHint}`;

@@ -101,12 +101,18 @@ export async function createIdpApp() {
 
   const authCodes = new Map<string, AuthCodeRecord>();
   const refreshTokens = new Map<string, RefreshTokenRecord>();
+  const idpSweep = setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of authCodes) if (now >= v.expiresAt) authCodes.delete(k);
+    for (const [k, v] of refreshTokens) if (now >= v.expiresAt) refreshTokens.delete(k);
+  }, 60_000);
+  idpSweep.unref();
 
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: false }));
-  app.use(express.urlencoded({ extended: false }));
-  app.use(express.json());
+  app.use(express.urlencoded({ extended: false, limit: '16kb' }));
+  app.use(express.json({ limit: '16kb' }));
 
   app.get('/healthz', (_req, res) => {
     res.json({ status: 'ok', service: 'oauth-mock-idp' });
@@ -148,8 +154,8 @@ export async function createIdpApp() {
       return;
     }
 
-    // If login_hint + auto_consent=true is explicitly passed for automated verification/quick-login
-    if (q.login_hint && q.auto_consent === 'true') {
+    // If login_hint + auto_consent=true is explicitly passed for non-prod automated verification
+    if (env.NODE_ENV !== 'production' && q.login_hint && q.auto_consent === 'true') {
       const user = DEMO_USERS[q.login_hint];
       const code = randomBytes(24).toString('base64url');
       authCodes.set(code, {

@@ -1,5 +1,58 @@
 # Zero-Trust Pod Isolation:
-# Downstream API accepts traffic ONLY from bff-server and gateway-server.
+# 1. Default deny all ingress and egress in enterprise-bff namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: enterprise-bff
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# 2. Allow Ingress controller -> bff-server & gateway-server, and BFF/GW -> downstream-api & IdP
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bff-and-gateway-isolation
+  namespace: enterprise-bff
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: ["bff-server", "gateway-server"]
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 4002
+        - protocol: TCP
+          port: 4003
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: downstream-api
+      ports:
+        - protocol: TCP
+          port: 4001
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 443
+---
+# 3. Downstream API accepts traffic ONLY from bff-server and gateway-server.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

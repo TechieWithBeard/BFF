@@ -27,6 +27,8 @@ export interface CspBuildContext {
   readonly reportEndpointUrl?: string;
   readonly connectSrcOrigins?: readonly string[];
   readonly isDevelopment?: boolean;
+  /** 'nonce' for BFF-rendered HTML/APIs; 'self' for Gateway edge header injection. */
+  readonly scriptSrcMode?: 'nonce' | 'self';
 }
 
 export interface CspBuildResult {

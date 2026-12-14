@@ -5,6 +5,8 @@ metadata:
   namespace: enterprise-bff
 spec:
   type: ClusterIP
+  # Session affinity mitigates split-brain before wiring RedisSessionStore; swap with Redis for full stateless pods
+  sessionAffinity: ClientIP
   selector:
     app: bff-server
   ports:
