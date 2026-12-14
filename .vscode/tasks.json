@@ -1,0 +1,198 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build: Core (@enterprise/core)",
+      "type": "shell",
+      "command": "npm run build --workspace=@enterprise/core",
+      "group": "build",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "dev: OAuth IdP (:4000)",
+      "type": "shell",
+      "command": "npm run dev:idp",
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "bff-option-b"
+      },
+      "problemMatcher": {
+        "owner": "custom",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "oauth-mock-idp",
+          "endsPattern": "listening on"
+        }
+      }
+    },
+    {
+      "label": "dev: Downstream API & Widgets (:4001/:4004/:4005)",
+      "type": "shell",
+      "command": "npm run dev:api",
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "bff-option-b"
+      },
+      "problemMatcher": {
+        "owner": "custom",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "downstream-api",
+          "endsPattern": "listening on"
+        }
+      }
+    },
+    {
+      "label": "dev: BFF Server (:4002)",
+      "type": "shell",
+      "command": "npm run dev:bff",
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "bff-option-b"
+      },
+      "problemMatcher": {
+        "owner": "custom",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "bff-server",
+          "endsPattern": "listening on"
+        }
+      }
+    },
+    {
+      "label": "dev: API Gateway (:4003)",
+      "type": "shell",
+      "command": "npm run dev:gateway",
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "bff-option-b"
+      },
+      "problemMatcher": {
+        "owner": "custom",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "gateway-server",
+          "endsPattern": "listening on"
+        }
+      }
+    },
+    {
+      "label": "dev: React 19 Client (:5173)",
+      "type": "shell",
+      "command": "npm run dev:react",
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "bff-option-b"
+      },
+      "problemMatcher": {
+        "owner": "custom",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "VITE|dev:react",
+          "endsPattern": "Local:"
+        }
+      }
+    },
+    {
+      "label": "dev: Angular 22 Client (:4200)",
+      "type": "shell",
+      "command": "npm run dev:angular",
+      "isBackground": true,
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "bff-option-b"
+      },
+      "problemMatcher": {
+        "owner": "custom",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "ng serve|dev:angular",
+          "endsPattern": "Local:|Application bundle generation complete"
+        }
+      }
+    },
+    {
+      "label": "Option B (Internal): Launch All Services in Parallel",
+      "dependsOrder": "parallel",
+      "dependsOn": [
+        "dev: OAuth IdP (:4000)",
+        "dev: Downstream API & Widgets (:4001/:4004/:4005)",
+        "dev: BFF Server (:4002)",
+        "dev: API Gateway (:4003)",
+        "dev: React 19 Client (:5173)",
+        "dev: Angular 22 Client (:4200)"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Option B (Internal): Launch Backend + React in Parallel",
+      "dependsOrder": "parallel",
+      "dependsOn": [
+        "dev: OAuth IdP (:4000)",
+        "dev: Downstream API & Widgets (:4001/:4004/:4005)",
+        "dev: BFF Server (:4002)",
+        "dev: API Gateway (:4003)",
+        "dev: React 19 Client (:5173)"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Option B: Start Full Stack (All Services + React + Angular)",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "build: Core (@enterprise/core)",
+        "Option B (Internal): Launch All Services in Parallel"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Option B: Start Backend + React Only",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "build: Core (@enterprise/core)",
+        "Option B (Internal): Launch Backend + React in Parallel"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Option A: Build, Test & Verify CSP Proof",
+      "type": "shell",
+      "command": "npm run build && npm run test && npm run verify:proof",
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}
