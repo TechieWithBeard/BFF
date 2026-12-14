@@ -1,0 +1,30 @@
+{
+  "name": "enterprise-bff-gateway-csp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Enterprise Reference Architecture comparing Static CSP, API Gateway Dynamic CSP, and BFF Pattern with OAuth 2.1 PKCE, React 19, Angular 22, Node.js, and Kubernetes",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:idp": "npm run dev --workspace=@enterprise/oauth-mock-idp",
+    "dev:api": "npm run dev --workspace=@enterprise/downstream-api",
+    "dev:bff": "npm run dev --workspace=@enterprise/bff-server",
+    "dev:gateway": "npm run dev --workspace=@enterprise/gateway-server",
+    "dev:react": "npm run dev --workspace=@enterprise/react-client",
+    "dev:angular": "npm run dev --workspace=@enterprise/angular-client",
+    "verify:proof": "node --experimental-strip-types scripts/verify-csp-proof.ts"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
